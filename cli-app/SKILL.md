@@ -32,9 +32,10 @@ Never create hidden dotfolders (like `.myapp/`) inside a user's project director
 
 Fullscreen TUIs break in subtle ways if terminal modes or background prints leak. Enforce these invariants from day one:
 
-1. **RAII terminal guard**: Wrap raw mode, alternate screen, bracketed paste, mouse capture (if used), and Kitty keyboard flags in a `Drop` guard (plus a panic hook) so crashes and `exec()` relaunches always leave the user's shell clean.
-2. **Global `fullscreen::is_active()` gate**: Set an `AtomicBool` while the alternate screen is owned. Guard every diagnostic print, logger, and HTTP retry log behind `!fullscreen::is_active()` so raw `println!` / `eprintln!` output never bleeds over the TUI.
-3. **Kitty Keyboard Protocol for punctuation combos (`Ctrl+,`, etc.)**:
+1. **RAII terminal guard**: Wrap raw mode, alternate screen, bracketed paste, mouse capture (`EnableMouseCapture` / `DisableMouseCapture`), and Kitty keyboard flags in a `Drop` guard (plus a panic hook) so crashes and `exec()` relaunches always leave the user's shell clean.
+2. **Mouse wheel + non-yanking scroll**: Enable `EnableMouseCapture` whenever the TUI has a scrollable viewport (holding `Shift` + drag preserves native terminal text selection), compute exact wrapped line counts via `Paragraph::line_count(width)`, and never reset `scroll = 0` on incoming streaming tokens while the user is scrolled up (`scroll < 0`). Also provide keyboard fallbacks (`PageUp`/`PageDown`, `Shift+Up`/`Down`, `Ctrl+Home`/`End`) and a subtle scroll indicator in the composer hairline.
+3. **Global `fullscreen::is_active()` gate**: Set an `AtomicBool` while the alternate screen is owned. Guard every diagnostic print, logger, and HTTP retry log behind `!fullscreen::is_active()` so raw `println!` / `eprintln!` output never bleeds over the TUI.
+4. **Kitty Keyboard Protocol for punctuation combos (`Ctrl+,`, etc.)**:
    - In legacy VT100 mode, terminals cannot encode `Ctrl+,` distinctly and emit a plain `,`.
    - When `TERM` is not `""`, `"dumb"`, `"linux"`, or `"vt100"`, push `PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)` on startup and pop `PopKeyboardEnhancementFlags` inside the RAII guard.
    - Always provide universal fallbacks (`Alt+,`, `Alt+Shift+,`, `F2`) for legacy terminals, SSH, or multiplexers that do not forward CSI u sequences.
