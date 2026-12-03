@@ -9,7 +9,7 @@ Personal agent skills for Antigravity (`agy`) and other coding agents that read 
 
 ## Skills
 
-- [`repo-standards`](./repo-standards/SKILL.md): standards for writing humanized READMEs, `flat-square` badges, GitHub descriptions and topics, and applying Kay's preferred copyleft licenses (`AGPL-3.0-or-later`, `GPL-3.0-or-later`, and `CC-BY-NC-SA-4.0`).
+- [`repo-standards`](./repo-standards/SKILL.md): standards for writing humanized READMEs, `flat-square` badges, Conventional Commits messages, GitHub descriptions and topics, and applying Kay's preferred copyleft licenses (`AGPL-3.0-or-later`, `GPL-3.0-or-later`, and `CC-BY-NC-SA-4.0`).
 
 ## Installation
 
