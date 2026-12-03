@@ -1,0 +1,32 @@
+# skills
+
+Personal agent skills for Antigravity (`agy`) and other coding agents that read `~/.agents/skills/`.
+
+![Agent Skills](https://img.shields.io/badge/Agent-Skills-6C4DD6?style=flat-square)
+![Markdown](https://img.shields.io/badge/Markdown-000000?style=flat-square&logo=markdown&logoColor=white)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](https://github.com/jukefr/skills/blob/main/LICENSE)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/cmoswipe)
+
+## Skills
+
+- [`repo-standards`](./repo-standards/SKILL.md): standards for writing humanized READMEs, `flat-square` badges, GitHub descriptions and topics, and applying Kay's preferred copyleft licenses (`AGPL-3.0-or-later`, `GPL-3.0-or-later`, and `CC-BY-NC-SA-4.0`).
+
+## Installation
+
+Clone the repository and run [`install.sh`](./install.sh) to symlink every skill directory containing a `SKILL.md` into `~/.agents/skills/` and `~/.gemini/config/skills/`:
+
+```bash
+git clone https://github.com/jukefr/skills.git ~/Projects/skills
+cd ~/Projects/skills
+./install.sh
+```
+
+New `agy` windows pick up the symlinked skills automatically.
+
+## Adding a skill
+
+Create a folder at the repository root containing a `SKILL.md` with YAML frontmatter (`name` and `description`), then re-run `./install.sh`.
+
+## License
+
+GPL-3.0-or-later. See [LICENSE](./LICENSE).
