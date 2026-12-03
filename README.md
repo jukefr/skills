@@ -9,6 +9,7 @@ Personal agent skills for Antigravity (`agy`) and other coding agents that read 
 
 ## Skills
 
+- [`cli-app`](./cli-app/SKILL.md): architecture and polish patterns for Rust/Linux CLI and fullscreen TUI apps (first-launch setup wizard, interactive config panel with WCAG contrast tests, Kitty keyboard protocol and stderr hygiene, GitHub auto-updater with confirmation popup and compact changelog, live hot-reload on upgrade, session bug-report recorder with issue templates, automated GitHub Releases, and SHA-256 verified `install.sh`).
 - [`repo-standards`](./repo-standards/SKILL.md): standards for writing humanized READMEs, `flat-square` badges, Conventional Commits messages, GitHub descriptions and topics, and applying Kay's preferred copyleft licenses (`AGPL-3.0-or-later`, `GPL-3.0-or-later`, and `CC-BY-NC-SA-4.0`).
 
 ## Installation

@@ -1,0 +1,70 @@
+name: Bug report
+description: Report a TUI rendering glitch, keybinding bug, or crash
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug!
+
+        **If the issue is repeatable, please capture a short session recording with `<app> record`.** It logs keystrokes, terminal resizes, rendered frames, and environment details into one redacted JSON file so the bug can be diagnosed directly:
+
+        ```bash
+        <app> record --note "short description of what you are trying"
+        # reproduce the bug, then exit (or run `/record note "what just happened"` inside the app)
+        ```
+
+        > Recordings redact API keys and secrets automatically, but still include visible frame text unless `--no-content` is passed. Run `<app> record inspect <file>` to review the summary before attaching, or pass `--no-content` to capture only keys, sizes, timings, and metadata.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Describe what went wrong and what you expected to happen instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we trigger this?
+      placeholder: |
+        1. Run `<app>` with ...
+        2. Press ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: recording
+    attributes:
+      label: Session recording (`<app> record`)
+      description: Drag and drop the saved `<app>-report-*.json` file from `~/.config/<app>/recordings/` here, or paste the output of `<app> record inspect <file>`.
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `<app> --version`
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Terminal, shell, and desktop / WM
+      description: Terminal emulator, shell, distro, and compositor or window manager.
+      placeholder: e.g. Ghostty / Alacritty, bash, Arch Linux, Hyprland (Wayland)
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Config or extra context
+      description: Optional screenshots, redacted `~/.config/<app>/config.toml` snippets, or anything else that helps.
+    validations:
+      required: false
