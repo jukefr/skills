@@ -2,6 +2,16 @@
 
 `AGENTS.md` is injected into every prompt turn in a repository. Keeping it to a bare-minimum ceiling of 25 lines protects the context window, keeps attention on essential rules, and moves task-specific guidance into on-demand project-local skills under `.agents/skills/`.
 
+## Contents
+- [1. Why the 25-Line Ceiling Works](#1-why-the-25-line-ceiling-works)
+- [2. The Four-Tier Placement Ladder](#2-the-four-tier-placement-ladder)
+- [3. Keep vs. Extract vs. Delete](#3-keep-vs-extract-vs-delete)
+- [4. Designing Good Project-Local Skills](#4-designing-good-project-local-skills)
+- [5. Monorepo Hierarchy](#5-monorepo-hierarchy)
+- [6. Cross-Agent Compatibility Without Drift](#6-cross-agent-compatibility-without-drift)
+- [7. Before and After Refactoring Example](#7-before-and-after-refactoring-example)
+- [8. Security and Untrusted Repo Hygiene](#8-security-and-untrusted-repo-hygiene)
+
 ## 1. Why the 25-Line Ceiling Works
 
 Empirical evaluations of coding agents in 2026 point in the same direction:
@@ -54,12 +64,13 @@ Project-local skills live in `.agents/skills/<skill-name>/SKILL.md` and are comm
 ```text
 .agents/skills/<skill-name>/
 ├── SKILL.md          # Required: YAML frontmatter + focused procedure
-├── references/       # Optional: bulky templates, schemas, or deep notes
+├── references/       # Optional: deep guides, schemas, or specs
+├── assets/           # Optional: static templates, configs, or scaffolds
 └── scripts/          # Optional: deterministic helper or check scripts
 ```
 
 Rules for writing strong local skills:
-1. **Trigger-rich frontmatter**: Use a lowercase hyphenated `name` matching the folder name, and a third-person `description` naming exact subsystems, file globs, or user requests so the agent reliably activates it when needed and skips it otherwise.
+1. **Trigger-rich frontmatter**: Use a lowercase hyphenated `name` (`<= 64` chars) matching the folder name, and a concise single-line third-person `description` (`<= 1024` chars) naming exact subsystems, file globs, or user requests so the agent reliably activates it when needed and skips it otherwise. Keep descriptions single-line (avoid `>-` or `|`) for maximum parser portability across tools.
 2. **Project-specific only**: Capture conventions unique to this repo. Do not restate general language tutorials or personal cross-repo habits (those belong in global `~/.agents/skills/`).
 3. **Grounded pointers**: Reference real files, symbols, and commands verified in the codebase. Prefer symbol names (`SessionStore::refresh` in `src/auth/session.rs`) over line numbers.
 4. **Explicit verification**: End every procedural skill with how to confirm the work succeeded (exact test command, schema check, dry-run, or build step).

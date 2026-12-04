@@ -339,6 +339,18 @@ SECRET_PATTERNS = [
 ]
 
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+ALLOWED_SKILL_FIELDS = {
+    "name",
+    "description",
+    "license",
+    "compatibility",
+    "metadata",
+    "allowed-tools",
+}
+MAX_SKILL_NAME_LENGTH = 64
+MAX_SKILL_DESCRIPTION_LENGTH = 1024
+MAX_SKILL_COMPATIBILITY_LENGTH = 500
+XML_TAG_RE = re.compile(r"<[A-Za-z/][^>]*>")
 PERSONAL_PATH_RE = re.compile(r"(?:^|[\s(`'\"])(/(?:Users|home)/[A-Za-z0-9._-]+/[^\s`'\" )]+)")
 CURL_PIPE_SH_RE = re.compile(r"\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b")
 NO_VERIFY_RE = re.compile(r"\bgit\s+(?:commit|push)\b[^\n]*--no-verify\b")
@@ -476,6 +488,23 @@ def discover_files(root: Path) -> tuple[list[Path], list[Path]]:
     return instructions, unique_skills
 
 
+def _match_fence_open(line: str) -> tuple[str, int, str] | None:
+    """Match CommonMark opening fence (<=3 leading spaces; backtick info strings cannot contain backticks)."""
+    m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+    if not m:
+        return None
+    marker, info = m.group(1), m.group(2)
+    if marker[0] == "`" and "`" in info:
+        return None
+    lang_m = re.match(r"^\s*([A-Za-z0-9_+-]*)", info)
+    lang = lang_m.group(1).lower() if lang_m else ""
+    return marker[0], len(marker), lang
+
+
+def _match_fence_close(line: str, fence_char: str, fence_len: int) -> bool:
+    return bool(re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line))
+
+
 def split_code_fences(lines: list[str]) -> list[tuple[int, str, bool, str]]:
     """Return (1-based line_no, text, in_fence, fence_lang) for each line."""
     result: list[tuple[int, str, bool, str]] = []
@@ -484,20 +513,17 @@ def split_code_fences(lines: list[str]) -> list[tuple[int, str, bool, str]]:
     fence_len = 0
     fence_lang = ""
     for idx, line in enumerate(lines, start=1):
-        stripped = line.lstrip()
         if not in_fence:
-            m = re.match(r"^(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)", stripped)
-            if m:
+            opened = _match_fence_open(line)
+            if opened is not None:
                 in_fence = True
-                fence_char = m.group(1)[0]
-                fence_len = len(m.group(1))
-                fence_lang = m.group(2).lower()
+                fence_char, fence_len, fence_lang = opened
                 result.append((idx, line, True, fence_lang))
                 continue
             result.append((idx, line, False, ""))
         else:
             result.append((idx, line, True, fence_lang))
-            if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", stripped):
+            if _match_fence_close(line, fence_char, fence_len):
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
@@ -536,10 +562,12 @@ def parse_yaml_frontmatter(raw_lines: list[str]) -> tuple[dict[str, str] | None,
             key, val = line.split(":", 1)
             current_key = key.strip()
             val = val.strip()
-            if val in {">", ">-", "|", "|-"}:
+            if val in {">", ">-", ">+", "|", "|-", "|+"}:
                 current_vals = []
             else:
-                if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                if len(val) >= 2 and (
+                    (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'"))
+                ):
                     val = val[1:-1]
                 current_vals = [val]
         elif current_key is not None:
@@ -899,16 +927,37 @@ def check_shared_references_and_hygiene(
 
     fence_start: int | None = None
     fence_lines_count = 0
+    fence_char = ""
+    fence_len = 0
 
     for ln_no, text, in_fence, lang in parsed:
         if ln_no <= skip_lines_le:
             continue
 
-        if in_fence and fence_start is None:
-            fence_start = ln_no
-            fence_lines_count = 0
-        elif in_fence:
-            fence_lines_count += 1
+        if in_fence:
+            if fence_start is None:
+                opened = _match_fence_open(text)
+                fence_start = ln_no
+                fence_lines_count = 0
+                fence_char = opened[0] if opened else "`"
+                fence_len = opened[1] if opened else 3
+            elif _match_fence_close(text, fence_char, fence_len):
+                if check_long_code_limit > 0 and fence_lines_count > check_long_code_limit:
+                    findings.append(
+                        Finding(
+                            "WARN",
+                            "LONG_CODE_BLOCK",
+                            rel,
+                            f"Fenced code block is {fence_lines_count} lines; point to a canonical file or move to a local skill/reference.",
+                            line=fence_start,
+                        )
+                    )
+                fence_start = None
+                fence_lines_count = 0
+                fence_char = ""
+                fence_len = 0
+            else:
+                fence_lines_count += 1
         elif fence_start is not None:
             if check_long_code_limit > 0 and fence_lines_count > check_long_code_limit:
                 findings.append(
@@ -922,6 +971,8 @@ def check_shared_references_and_hygiene(
                 )
             fence_start = None
             fence_lines_count = 0
+            fence_char = ""
+            fence_len = 0
 
         for label, pat in SECRET_PATTERNS:
             if pat.search(text):
@@ -929,10 +980,9 @@ def check_shared_references_and_hygiene(
                     Finding("ERROR", "POSSIBLE_SECRET", rel, f"Possible {label} found in file.", line=ln_no)
                 )
 
-        pm = PERSONAL_PATH_RE.search(text)
-        if pm:
+        for pm in PERSONAL_PATH_RE.finditer(text):
             matched_path = pm.group(1)
-            if not re.match(r"^/(?:Users|home)/(?:alice|bob|you|user|<[^>]+>)/", matched_path):
+            if not re.match(r"^/(?:Users|home)/(?:alice|bob|you|example|username|user_name|<[^>]+>)/", matched_path):
                 findings.append(
                     Finding(
                         "WARN",
@@ -1025,7 +1075,8 @@ def check_shared_references_and_hygiene(
             continue
 
         file_dir = file_path.parent
-        for _, target in MD_LINK_RE.findall(text):
+        text_no_inline_code = INLINE_CODE_RE.sub(" ", text)
+        for _, target in MD_LINK_RE.findall(text_no_inline_code):
             if target.startswith(("http://", "https://", "mailto:", "#", "data:")):
                 continue
             if not resolve_reference(target, file_dir, root):
@@ -1062,6 +1113,17 @@ def check_shared_references_and_hygiene(
                     findings.append(
                         Finding("ERROR", "BROKEN_PATH_REF", rel, f"Referenced path `{token}` does not exist.", line=ln_no)
                     )
+
+    if fence_start is not None and check_long_code_limit > 0 and fence_lines_count > check_long_code_limit:
+        findings.append(
+            Finding(
+                "WARN",
+                "LONG_CODE_BLOCK",
+                rel,
+                f"Fenced code block is {fence_lines_count} lines; point to a canonical file or move to a local skill/reference.",
+                line=fence_start,
+            )
+        )
 
     return has_commands
 
@@ -1243,13 +1305,36 @@ def audit_local_skills(
                 Finding("ERROR", "SKILL_MISSING_FRONTMATTER", rel, "Project-local SKILL.md is missing YAML frontmatter (`name` and `description`).", line=1)
             )
         else:
+            extra_fields = sorted(set(fm.keys()) - ALLOWED_SKILL_FIELDS)
+            if extra_fields:
+                findings.append(
+                    Finding(
+                        "WARN",
+                        "SKILL_UNEXPECTED_FRONTMATTER_FIELD",
+                        rel,
+                        f"Unexpected frontmatter field(s): {', '.join(extra_fields)}. Standard fields are {', '.join(sorted(ALLOWED_SKILL_FIELDS))}.",
+                        line=1,
+                    )
+                )
+
             name = fm.get("name", "").strip()
             desc = fm.get("description", "").strip()
+            compat = fm.get("compatibility", "").strip()
             srep.name = name or None
             srep.has_description = bool(desc)
             if not name:
                 findings.append(Finding("ERROR", "SKILL_MISSING_NAME", rel, "SKILL.md frontmatter is missing `name`.", line=1))
             else:
+                if len(name) > MAX_SKILL_NAME_LENGTH:
+                    findings.append(
+                        Finding(
+                            "ERROR",
+                            "SKILL_NAME_TOO_LONG",
+                            rel,
+                            f"Skill name `{name}` is {len(name)} chars (spec max {MAX_SKILL_NAME_LENGTH}).",
+                            line=2,
+                        )
+                    )
                 if not SKILL_NAME_RE.match(name):
                     findings.append(
                         Finding("WARN", "SKILL_INVALID_NAME", rel, f"Skill name `{name}` should be lowercase and hyphenated.", line=2)
@@ -1262,9 +1347,45 @@ def audit_local_skills(
                 findings.append(
                     Finding("ERROR", "SKILL_MISSING_DESCRIPTION", rel, "SKILL.md frontmatter is missing `description` (needed for progressive disclosure triggers).", line=1)
                 )
-            elif len(desc) < 25:
+            else:
+                if len(desc) > MAX_SKILL_DESCRIPTION_LENGTH:
+                    findings.append(
+                        Finding(
+                            "ERROR",
+                            "SKILL_DESCRIPTION_TOO_LONG",
+                            rel,
+                            f"SKILL.md `description` is {len(desc)} chars (spec max {MAX_SKILL_DESCRIPTION_LENGTH}).",
+                            line=1,
+                        )
+                    )
+                elif len(desc) < 25:
+                    findings.append(
+                        Finding("WARN", "SKILL_VAGUE_DESCRIPTION", rel, "SKILL.md `description` is very short; clearly state what it covers and when to activate it.", line=1)
+                    )
+                if XML_TAG_RE.search(desc):
+                    findings.append(
+                        Finding("WARN", "SKILL_XML_IN_DESCRIPTION", rel, "Avoid XML tags in frontmatter `description`.", line=1)
+                    )
+                fm_block = "\n".join(raw_lines[1 : max(1, fm_end - 1)])
+                if re.search(r"^description:\s*[>|][-+]?\s*$", fm_block, re.MULTILINE):
+                    findings.append(
+                        Finding(
+                            "INFO",
+                            "SKILL_MULTILINE_DESCRIPTION",
+                            rel,
+                            "Multiline YAML block scalar (`>-`/`|`) in `description` can fail in strict CLI skill parsers; prefer a single line.",
+                            line=1,
+                        )
+                    )
+            if compat and len(compat) > MAX_SKILL_COMPATIBILITY_LENGTH:
                 findings.append(
-                    Finding("WARN", "SKILL_VAGUE_DESCRIPTION", rel, "SKILL.md `description` is very short; clearly state what it covers and when to activate it.", line=1)
+                    Finding(
+                        "ERROR",
+                        "SKILL_COMPATIBILITY_TOO_LONG",
+                        rel,
+                        f"SKILL.md `compatibility` is {len(compat)} chars (spec max {MAX_SKILL_COMPATIBILITY_LENGTH}).",
+                        line=1,
+                    )
                 )
 
         if srep.lines > 220:
@@ -1539,7 +1660,17 @@ def format_human(result: dict) -> str:
 
 def main(argv: Iterable[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Audit AGENTS.md (bare-minimum 25-line cap), sibling files, and project-local skills."
+        description="Audit AGENTS.md (bare-minimum 25-line cap), sibling files, and project-local skills.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  Clean (no errors; warnings allowed unless --strict)\n"
+            "  1  Audit errors found (or warnings found with --strict)\n"
+            "  2  Invalid CLI usage or target path is not a directory\n\n"
+            "Examples:\n"
+            "  python3 scripts/audit_agents_md.py .\n"
+            "  python3 scripts/audit_agents_md.py --strict --json /path/to/repo"
+        ),
     )
     parser.add_argument("repo", nargs="?", default=".", help="Repository path to audit (default: current directory)")
     parser.add_argument("--warn-lines", type=int, default=20, help="Info threshold for AGENTS.md line count (default: 20)")
@@ -1564,7 +1695,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     )
 
     if args.json:
-        print(json.dumps(result, indent=2))
+        print(json.dumps(result, indent=2, allow_nan=False))
     else:
         print(format_human(result))
 

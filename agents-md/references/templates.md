@@ -2,6 +2,12 @@
 
 Adapt these strictly to verified commands and invariants from the target repository. Never copy placeholder commands verbatim without confirming them against the real manifests and CI workflows.
 
+## Contents
+- [1. Bare-Minimum `AGENTS.md` Templates (<= 25 lines)](#1-bare-minimum-agentsmd-templates--25-lines)
+- [2. Project-Local Skill Template (`.agents/skills/<name>/SKILL.md`)](#2-project-local-skill-template-agentsskillsnameskillmd)
+- [3. Cross-Agent Shims and `.gitignore` Snippets](#3-cross-agent-shims-and-gitignore-snippets)
+- [4. Optional Maintenance Automation](#4-optional-maintenance-automation)
+
 ## 1. Bare-Minimum `AGENTS.md` Templates (<= 25 lines)
 
 ### TypeScript / Node (`pnpm`) (13 lines)
@@ -92,9 +98,7 @@ Create a local skill whenever a workflow, subsystem convention, or runbook falls
 ```markdown
 ---
 name: <lowercase-hyphenated-name>
-description: >-
-  <Third-person summary of what this project workflow covers and exact triggers:
-  which files, subsystems, or user requests should activate it.>
+description: <Single-line third-person summary of what this workflow covers and exact triggers: which files, subsystems, or user requests should activate it.>
 ---
 
 # <Workflow or Subsystem Title>
@@ -120,10 +124,7 @@ description: >-
 ```markdown
 ---
 name: db-migrations
-description: >-
-  Create, test, and verify PostgreSQL schema migrations in this repository using
-  Drizzle. Use whenever editing `src/db/schema/`, adding or altering tables or
-  indexes, generating SQL migrations, or debugging migration drift.
+description: Create, test, and verify PostgreSQL schema migrations in this repository using Drizzle. Use whenever editing src/db/schema/, adding or altering tables or indexes, generating SQL migrations, or debugging migration drift.
 ---
 
 # Database Migrations
