@@ -9,6 +9,7 @@ Personal agent skills for Antigravity (`agy`) and other coding agents that read 
 
 ## Skills
 
+- [`agents-md`](./agents-md/SKILL.md): create, sync, and audit bare-minimum `AGENTS.md` files (25-line cap), extract out-of-scope project workflows into project-local `.agents/skills/` packages, reconcile `CLAUDE.md`/`GEMINI.md` siblings without drift, and run deterministic drift and reference checks (`scripts/audit_agents_md.py`).
 - [`cli-app`](./cli-app/SKILL.md): architecture and polish patterns for Rust/Linux CLI and fullscreen TUI apps (first-launch setup wizard, interactive config panel with WCAG contrast tests, Kitty keyboard protocol and stderr hygiene, GitHub auto-updater with confirmation popup and compact changelog, live hot-reload on upgrade, session bug-report recorder with issue templates, automated GitHub Releases, and SHA-256 verified `install.sh`).
 - [`market-research`](./market-research/SKILL.md): decision-oriented market research, competitive intelligence, Voice-of-Customer demand validation, bottom-up market sizing, go-to-market feasibility, and source-grounded profit-per-period modeling with a Bear/Base/Bull P&L calculator (`scripts/profit_model.py`).
 - [`repo-standards`](./repo-standards/SKILL.md): standards for writing humanized READMEs, `flat-square` badges, Conventional Commits messages, GitHub descriptions and topics, and applying Kay's preferred copyleft licenses (`AGPL-3.0-or-later`, `GPL-3.0-or-later`, and `CC-BY-NC-SA-4.0`).
