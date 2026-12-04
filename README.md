@@ -27,9 +27,15 @@ cd ~/Projects/skills
 
 New `agy` windows pick up the symlinked skills automatically.
 
-## Adding a skill
+## Adding and validating a skill
 
-Create a folder at the repository root containing a `SKILL.md` with YAML frontmatter (`name` and `description`), then re-run `./install.sh`.
+Create a folder at the repository root containing a `SKILL.md` with YAML frontmatter (`name` matching the folder name and a single-line `description`), validate it, run the test suite, and re-run `./install.sh`:
+
+```bash
+python3 scripts/validate_skills.py --strict .
+python3 -m unittest discover -s tests
+./install.sh
+```
 
 ## License
 
