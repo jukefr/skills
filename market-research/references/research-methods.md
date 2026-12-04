@@ -2,6 +2,15 @@
 
 Tactical playbooks for executing Tier 1, Tier 2, and Tier 3 research without falling into marketing copy, SEO report-mill spam, or confirmation bias.
 
+## Contents
+- [1. Search Query Cookbook](#1-search-query-cookbook)
+- [2. Filtering SEO Market-Report Mills](#2-filtering-seo-market-report-mills)
+- [3. Jobs-to-be-Done (JTBD) and Four Forces Audit](#3-jobs-to-be-done-jtbd-and-four-forces-audit)
+- [4. Five-Pillar Competitive Teardown and Positioning Wedge](#4-five-pillar-competitive-teardown-and-positioning-wedge)
+- [5. Bottom-Up Market Sizing Protocol](#5-bottom-up-market-sizing-protocol)
+- [6. Debiasing Techniques](#6-debiasing-techniques)
+- [7. Primary Validation Scripts (What Desk Research Cannot Prove)](#7-primary-validation-scripts-what-desk-research-cannot-prove)
+
 ## 1. Search Query Cookbook
 
 Adapt these query templates to gather Tier 1 empirical signals quickly:

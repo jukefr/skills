@@ -2,6 +2,13 @@
 
 Use this playbook whenever modeling expected revenue, costs, cash flow, and profit per period for a project or product. Every input must come from a verifiable public source, a named comparator, or an explicit user constraint. Never guess round numbers.
 
+## Contents
+- [1. Anti-Guessing Rules](#1-anti-guessing-rules)
+- [2. Where to Source Real Benchmarks by Business Model](#2-where-to-source-real-benchmarks-by-business-model)
+- [3. Mandatory Assumption and Benchmark Ledger](#3-mandatory-assumption-and-benchmark-ledger)
+- [4. Core Accounting Equations](#4-core-accounting-equations)
+- [5. Running the Calculator Script](#5-running-the-calculator-script)
+
 ## 1. Anti-Guessing Rules
 
 1. **Prohibited shortcuts**: Never invent placeholder assumptions such as "assume 5% conversion," "assume 20% month-over-month growth," "assume 85% SaaS gross margin" (especially on AI/API products), or "assume 0% churn."
@@ -94,19 +101,19 @@ Even when top-of-funnel volume is uncertain, these metrics are exact once pricin
 
 ## 5. Running the Calculator Script
 
-Always run [../scripts/profit_model.py](../scripts/profit_model.py) instead of calculating cohort math by hand.
+Always run [../scripts/profit_model.py](../scripts/profit_model.py) instead of calculating cohort math by hand (command paths below are relative to the skill directory root).
 
 ### Inspect starter schemas
 ```bash
-python3 <skill_dir>/scripts/profit_model.py --sample subscription
-python3 <skill_dir>/scripts/profit_model.py --sample onetime
+python3 scripts/profit_model.py --sample subscription
+python3 scripts/profit_model.py --sample onetime
 ```
 
 ### Run a model and enforce source auditing
 ```bash
-python3 <skill_dir>/scripts/profit_model.py --strict model.json
+python3 scripts/profit_model.py --strict model.json
 # Or pipe JSON directly via stdin:
-python3 <skill_dir>/scripts/profit_model.py --strict --stdin <<'EOF'
+python3 scripts/profit_model.py --strict --stdin <<'EOF'
 { ... }
 EOF
 ```

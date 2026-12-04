@@ -2,6 +2,12 @@
 
 Select the template matching the requested depth tier. Keep prose plain, concrete, and decision-focused. Lead with the verdict and skip background narration.
 
+## Contents
+- [Template A: Tier 1 (Rapid Reality Check)](#template-a-tier-1-rapid-reality-check)
+- [Template B: Tier 2 (Full Pre-Build Market and Profit Dossier)](#template-b-tier-2-full-pre-build-market-and-profit-dossier)
+- [Template C: Tier 3 (Specialized Studies)](#template-c-tier-3-specialized-studies)
+- [Pre-Delivery Verification Checklist](#pre-delivery-verification-checklist)
+
 ---
 
 ## Template A: Tier 1 (Rapid Reality Check)

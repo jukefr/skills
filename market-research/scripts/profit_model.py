@@ -138,8 +138,15 @@ def unwrap_param(
     raw = container[key]
     if isinstance(raw, dict) and "value" in raw:
         val = raw["value"]
-        src = str(raw.get("source", "")).strip()
-        note = str(raw.get("note", "")).strip()
+        raw_src = raw.get("source")
+        if raw_src is None:
+            src = ""
+        elif isinstance(raw_src, str):
+            src = raw_src.strip()
+        else:
+            raise ValueError(f"Parameter '{key}' source in {scope} must be a string, got {type(raw_src).__name__}")
+        raw_note = raw.get("note")
+        note = "" if raw_note is None else str(raw_note).strip()
         if not src:
             audit_log.append(
                 {"scope": scope, "param": key, "status": "MISSING_SOURCE", "source": "", "note": note}
@@ -168,20 +175,74 @@ def unwrap_param(
     return raw
 
 
-def series(val: Any, periods: int, name: str) -> list[float]:
-    """Expand a scalar or array parameter to exact length `periods`."""
+def _to_float(val: Any, name: str) -> float:
+    if isinstance(val, bool) or not isinstance(val, (int, float)):
+        raise ValueError(f"Parameter '{name}' must be a number, got {type(val).__name__}")
+    num = float(val)
+    if not math.isfinite(num):
+        raise ValueError(f"Parameter '{name}' must be finite, got {val}")
+    return num
+
+
+def scalar_nonneg(val: Any, name: str) -> float:
+    num = _to_float(val, name)
+    if num < 0.0:
+        raise ValueError(f"Parameter '{name}' must be >= 0, got {num}")
+    return num
+
+
+def series(
+    val: Any,
+    periods: int,
+    name: str,
+    *,
+    min_val: float = 0.0,
+    max_val: float | None = None,
+    is_rate: bool = False,
+) -> list[float]:
+    """Expand and validate a scalar or array parameter to exact length `periods`."""
+    if isinstance(val, bool):
+        raise ValueError(f"Parameter '{name}' must be a number or non-empty list, got bool")
     if isinstance(val, (int, float)):
-        return [float(val)] * periods
-    if isinstance(val, list) and len(val) > 0:
-        nums = [float(x) for x in val]
-        if len(nums) >= periods:
-            return nums[:periods]
-        # Hold the last value if shorter than `periods`
-        return nums + [nums[-1]] * (periods - len(nums))
-    raise ValueError(f"Parameter '{name}' must be a number or non-empty list")
+        nums = [_to_float(val, name)] * periods
+    elif isinstance(val, list) and len(val) > 0:
+        raw_nums = [_to_float(x, name) for x in val]
+        if len(raw_nums) >= periods:
+            nums = raw_nums[:periods]
+        else:
+            # Hold the last value if shorter than `periods`
+            nums = raw_nums + [raw_nums[-1]] * (periods - len(raw_nums))
+    else:
+        raise ValueError(f"Parameter '{name}' must be a number or non-empty list")
+
+    for num in nums:
+        if is_rate and not (0.0 <= num <= 1.0):
+            raise ValueError(
+                f"Parameter '{name}' must be a decimal rate in [0.0, 1.0] (for example 0.05 for 5%), got {num}"
+            )
+        if num < min_val:
+            raise ValueError(f"Parameter '{name}' must be >= {min_val}, got {num}")
+        if max_val is not None and num > max_val:
+            raise ValueError(f"Parameter '{name}' must be <= {max_val}, got {num}")
+    return nums
+
+
+def sanitize_for_json(obj: Any) -> Any:
+    """Replace non-finite floats (NaN, Infinity) with None for strict RFC 8259 JSON."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: sanitize_for_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [sanitize_for_json(v) for v in obj]
+    return obj
 
 
 def fmt_money(val: float, currency: str) -> str:
+    if math.isnan(val):
+        return "n/a"
+    if math.isinf(val):
+        return "-inf" if val < 0 else "inf"
     sign = "-" if val < 0 else ""
     abs_val = abs(val)
     if abs_val >= 1000:
@@ -190,10 +251,16 @@ def fmt_money(val: float, currency: str) -> str:
 
 
 def fmt_pct(val: float) -> str:
+    if not math.isfinite(val):
+        return "n/a"
     return f"{val * 100:.1f}%"
 
 
 def fmt_num(val: float) -> str:
+    if math.isnan(val):
+        return "n/a"
+    if math.isinf(val):
+        return "-inf" if val < 0 else "inf"
     if abs(val) >= 100:
         return f"{val:,.0f}"
     if abs(val - round(val)) < 1e-6:
@@ -211,15 +278,17 @@ def run_subscription_scenario(
     audit_log: list[dict[str, str]],
 ) -> dict[str, Any]:
     scope = f"scenario.{name}"
+    if not isinstance(cfg, dict):
+        raise ValueError(f"Scenario '{name}' must be a JSON object")
     price = series(unwrap_param(cfg, "price_per_period", 0.0, scope, audit_log, required=True), periods, "price_per_period")
-    fee_pct = series(unwrap_param(cfg, "platform_fee_pct", 0.0, scope, audit_log, required=True), periods, "platform_fee_pct")
+    fee_pct = series(unwrap_param(cfg, "platform_fee_pct", 0.0, scope, audit_log, required=True), periods, "platform_fee_pct", is_rate=True)
     fixed_fee = series(unwrap_param(cfg, "payment_fixed_fee", 0.0, scope, audit_log), periods, "payment_fixed_fee")
     var_cogs = series(unwrap_param(cfg, "variable_cogs_per_user", 0.0, scope, audit_log, required=True), periods, "variable_cogs_per_user")
     free_users = series(unwrap_param(cfg, "free_users_per_period", 0.0, scope, audit_log), periods, "free_users_per_period")
     free_cogs = series(unwrap_param(cfg, "variable_cogs_per_free_user", 0.0, scope, audit_log), periods, "variable_cogs_per_free_user")
     churn_key = "churn_rate" if "churn_rate" in cfg else "monthly_churn_rate"
-    churn = series(unwrap_param(cfg, churn_key, 0.0, scope, audit_log, required=True), periods, churn_key)
-    refund = series(unwrap_param(cfg, "refund_rate", 0.0, scope, audit_log), periods, "refund_rate")
+    churn = series(unwrap_param(cfg, churn_key, 0.0, scope, audit_log, required=True), periods, churn_key, is_rate=True)
+    refund = series(unwrap_param(cfg, "refund_rate", 0.0, scope, audit_log), periods, "refund_rate", is_rate=True)
     paid_cac = series(unwrap_param(cfg, "paid_cac", 0.0, scope, audit_log), periods, "paid_cac")
     mkt_spend = series(unwrap_param(cfg, "marketing_spend_per_period", 0.0, scope, audit_log), periods, "marketing_spend_per_period")
     fixed_costs = series(unwrap_param(cfg, "fixed_costs_per_period", 0.0, scope, audit_log, required=True), periods, "fixed_costs_per_period")
@@ -229,8 +298,8 @@ def run_subscription_scenario(
         new_paid_s = series(unwrap_param(cfg, "new_paid_per_period", 0.0, scope, audit_log, required=True), periods, "new_paid_per_period")
     else:
         traffic = series(unwrap_param(cfg, "traffic_per_period", 0.0, scope, audit_log, required=True), periods, "traffic_per_period")
-        signup = series(unwrap_param(cfg, "signup_rate", 1.0, scope, audit_log), periods, "signup_rate")
-        conv = series(unwrap_param(cfg, "paid_conversion_rate", 0.0, scope, audit_log, required=True), periods, "paid_conversion_rate")
+        signup = series(unwrap_param(cfg, "signup_rate", 1.0, scope, audit_log), periods, "signup_rate", is_rate=True)
+        conv = series(unwrap_param(cfg, "paid_conversion_rate", 0.0, scope, audit_log, required=True), periods, "paid_conversion_rate", is_rate=True)
         new_paid_s = [traffic[i] * signup[i] * conv[i] for i in range(periods)]
 
     rows: list[dict[str, float]] = []
@@ -307,15 +376,26 @@ def run_subscription_scenario(
     be_users_cash = (cash_overhead_end / cm_per_user) if cm_per_user > 0 else float("inf")
     be_users_econ = ((cash_overhead_end + founder_hours[-1] * hourly_rate) / cm_per_user) if cm_per_user > 0 else float("inf")
     ltv_gm = (cm_per_user / churn[-1]) if (cm_per_user > 0 and churn[-1] > 0) else float("nan")
-    eff_cac = paid_cac[-1] + (mkt_spend[-1] / new_paid_s[-1] if new_paid_s[-1] > 0 else 0.0)
-    ltv_cac = (ltv_gm / eff_cac) if (eff_cac > 0 and not math.isnan(ltv_gm)) else float("nan")
-    payback = (eff_cac / cm_per_user) if (eff_cac > 0 and cm_per_user > 0) else (0.0 if eff_cac == 0 else float("inf"))
+    if new_paid_s[-1] > 0:
+        eff_cac = paid_cac[-1] + (mkt_spend[-1] / new_paid_s[-1])
+    elif mkt_spend[-1] > 0:
+        eff_cac = float("inf")
+    else:
+        eff_cac = paid_cac[-1]
+    if math.isinf(eff_cac):
+        ltv_cac = 0.0 if not math.isnan(ltv_gm) else float("nan")
+        payback = float("inf")
+    else:
+        ltv_cac = (ltv_gm / eff_cac) if (eff_cac > 0 and not math.isnan(ltv_gm)) else float("nan")
+        payback = (eff_cac / cm_per_user) if (eff_cac > 0 and cm_per_user > 0) else (0.0 if eff_cac == 0 else float("inf"))
     steady_state_cap = (new_paid_s[-1] / churn[-1]) if churn[-1] > 0 else float("inf")
     total_hours = upfront_hours + sum(r["founder_hours"] for r in rows)
     allin_eff_hourly = (rows[-1]["cum_cash"] / total_hours) if total_hours > 0 else float("nan")
 
     if cm_per_user <= 0:
         warnings.append("Contribution margin per paying user is <= 0; adding customers increases losses.")
+    if math.isinf(eff_cac):
+        warnings.append("Marketing spend is > 0 in the final period with 0 new paying users (effective CAC is infinite).")
     if not math.isnan(ltv_cac) and ltv_cac < 3.0:
         warnings.append(f"Gross-margin LTV:CAC is {ltv_cac:.2f}x (below 3.0x healthy threshold).")
     if not math.isinf(payback) and payback > 12.0:
@@ -374,9 +454,11 @@ def run_onetime_scenario(
     audit_log: list[dict[str, str]],
 ) -> dict[str, Any]:
     scope = f"scenario.{name}"
+    if not isinstance(cfg, dict):
+        raise ValueError(f"Scenario '{name}' must be a JSON object")
     price = series(unwrap_param(cfg, "unit_price", 0.0, scope, audit_log, required=True), periods, "unit_price")
-    refund = series(unwrap_param(cfg, "refund_rate", 0.0, scope, audit_log), periods, "refund_rate")
-    fee_pct = series(unwrap_param(cfg, "platform_fee_pct", 0.0, scope, audit_log, required=True), periods, "platform_fee_pct")
+    refund = series(unwrap_param(cfg, "refund_rate", 0.0, scope, audit_log), periods, "refund_rate", is_rate=True)
+    fee_pct = series(unwrap_param(cfg, "platform_fee_pct", 0.0, scope, audit_log, required=True), periods, "platform_fee_pct", is_rate=True)
     fixed_fee = series(unwrap_param(cfg, "payment_fixed_fee", 0.0, scope, audit_log), periods, "payment_fixed_fee")
     var_cogs = series(unwrap_param(cfg, "variable_cogs_per_unit", 0.0, scope, audit_log), periods, "variable_cogs_per_unit")
     paid_cac = series(unwrap_param(cfg, "paid_cac", 0.0, scope, audit_log), periods, "paid_cac")
@@ -388,7 +470,7 @@ def run_onetime_scenario(
         gross_units_s = series(unwrap_param(cfg, "units_sold_per_period", 0.0, scope, audit_log, required=True), periods, "units_sold_per_period")
     else:
         traffic = series(unwrap_param(cfg, "traffic_per_period", 0.0, scope, audit_log, required=True), periods, "traffic_per_period")
-        conv = series(unwrap_param(cfg, "paid_conversion_rate", 0.0, scope, audit_log, required=True), periods, "paid_conversion_rate")
+        conv = series(unwrap_param(cfg, "paid_conversion_rate", 0.0, scope, audit_log, required=True), periods, "paid_conversion_rate", is_rate=True)
         gross_units_s = [traffic[i] * conv[i] for i in range(periods)]
 
     rows: list[dict[str, float]] = []
@@ -449,7 +531,12 @@ def run_onetime_scenario(
         )
 
     p_end = price[-1]
-    paid_cac_per_net_unit = (paid_cac[-1] / (1.0 - refund[-1])) if refund[-1] < 1.0 else float("inf")
+    if paid_cac[-1] == 0.0:
+        paid_cac_per_net_unit = 0.0
+    elif refund[-1] < 1.0:
+        paid_cac_per_net_unit = paid_cac[-1] / (1.0 - refund[-1])
+    else:
+        paid_cac_per_net_unit = float("inf")
     cm_per_unit = p_end * (1.0 - fee_pct[-1]) - fixed_fee[-1] - var_cogs[-1] - paid_cac_per_net_unit
     gm_unit_pct = ((p_end * (1.0 - fee_pct[-1]) - fixed_fee[-1] - var_cogs[-1]) / p_end) if p_end > 0 else 0.0
     total_fixed_plus_upfront = upfront_cost + sum(fixed_costs) + sum(mkt_spend)
@@ -536,8 +623,8 @@ def render_markdown(spec: dict[str, Any], results: dict[str, Any], audit_log: li
             ("Steady-state user cap (new / churn)", lambda r: "unbounded" if math.isinf(r["unit_economics"]["steady_state_user_cap"]) else fmt_num(r["unit_economics"]["steady_state_user_cap"])),
             ("Gross-margin LTV", lambda r: "n/a" if math.isnan(r["unit_economics"]["gross_margin_ltv"]) else fmt_money(r["unit_economics"]["gross_margin_ltv"], currency)),
             ("Effective CAC", lambda r: fmt_money(r["unit_economics"]["effective_cac"], currency)),
-            ("LTV : CAC", lambda r: "organic ($0 paid)" if r["unit_economics"]["effective_cac"] == 0 else ("n/a" if math.isnan(r["unit_economics"]["ltv_to_cac"]) else f"{r['unit_economics']['ltv_to_cac']:.2f}x")),
-            ("CAC payback", lambda r: "0" if r["unit_economics"]["cac_payback_periods"] == 0 else ("never" if math.isinf(r["unit_economics"]["cac_payback_periods"]) else f"{r['unit_economics']['cac_payback_periods']:.1f} {unit}s")),
+            ("LTV : CAC", lambda r: f"organic ({currency}0 paid)" if r["unit_economics"]["effective_cac"] == 0 else ("n/a" if math.isnan(r["unit_economics"]["ltv_to_cac"]) else f"{r['unit_economics']['ltv_to_cac']:.2f}x")),
+            ("CAC payback", lambda r: "n/a (organic)" if r["unit_economics"]["effective_cac"] == 0 else ("never" if math.isinf(r["unit_economics"]["cac_payback_periods"]) else f"{r['unit_economics']['cac_payback_periods']:.1f} {unit}s")),
             ("First cash-positive period", lambda r: str(r["unit_economics"]["first_cash_positive_period"] or "none")),
             ("Cumulative cash break-even period", lambda r: str(r["unit_economics"]["first_cumulative_breakeven_period"] or "none")),
         ]
@@ -573,12 +660,12 @@ def render_markdown(spec: dict[str, Any], results: dict[str, Any], audit_log: li
         lines.append("")
         if model_type == "subscription":
             lines.append(
-                f"| {unit_cap} | New | Churned | Active Paid | Net Rev | Fees | COGS | Acq | Fixed | Net Cash | Cum Cash | Econ Profit | Eff $/hr |"
+                f"| {unit_cap} | New | Churned | Active Paid | Net Rev | Fees | COGS | Acq | Fixed | Net Cash | Cum Cash | Econ Profit | Eff {currency}/hr |"
             )
             lines.append("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
         else:
             lines.append(
-                f"| {unit_cap} | Gross | Refunds | Net Units | Net Rev | Fees | COGS | Acq | Fixed | Net Cash | Cum Cash | Econ Profit | Eff $/hr |"
+                f"| {unit_cap} | Gross | Refunds | Net Units | Net Rev | Fees | COGS | Acq | Fixed | Net Cash | Cum Cash | Econ Profit | Eff {currency}/hr |"
             )
             lines.append("| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
         for r in res["rows"]:
@@ -623,9 +710,20 @@ def render_markdown(spec: dict[str, Any], results: dict[str, Any], audit_log: li
     return "\n".join(lines)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Compute source-grounded Bear/Base/Bull profit-per-period tables."
+        description="Compute source-grounded Bear/Base/Bull profit-per-period tables.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  Success\n"
+            "  1  Input file, JSON syntax, or parameter validation error\n"
+            "  2  Invalid CLI usage or --strict failure (MISSING_SOURCE parameter)\n\n"
+            "Examples:\n"
+            "  python3 scripts/profit_model.py --sample subscription\n"
+            "  python3 scripts/profit_model.py --strict model.json\n"
+            "  python3 scripts/profit_model.py --strict --format json --stdin < model.json"
+        ),
     )
     parser.add_argument("input_file", nargs="?", help="Path to JSON model specification")
     parser.add_argument("--stdin", action="store_true", help="Read JSON specification from stdin")
@@ -645,50 +743,70 @@ def main() -> int:
         action="store_true",
         help="Exit with code 2 if any numeric parameter is missing a source tag",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.sample:
         sample = SAMPLE_SUBSCRIPTION if args.sample == "subscription" else SAMPLE_ONETIME
-        print(json.dumps(sample, indent=2))
+        print(json.dumps(sample, indent=2, allow_nan=False))
         return 0
 
-    if args.stdin:
-        spec = json.load(sys.stdin)
-    elif args.input_file:
-        with open(args.input_file, "r", encoding="utf-8") as fh:
-            spec = json.load(fh)
-    else:
-        parser.error("Provide an input JSON file, --stdin, or --sample")
+    def _reject_non_rfc_constant(const: str) -> Any:
+        raise ValueError(f"Invalid RFC 8259 JSON constant: {const}")
 
-    periods = int(spec.get("periods", 12))
-    if periods <= 0:
-        raise ValueError("'periods' must be a positive integer")
-
-    audit_log: list[dict[str, str]] = []
-    upfront_cost = float(unwrap_param(spec, "upfront_build_cost", 0.0, "project", audit_log))
-    upfront_hours = float(unwrap_param(spec, "upfront_founder_hours", 0.0, "project", audit_log))
-    hourly_rate = float(unwrap_param(spec, "founder_hourly_rate", 0.0, "project", audit_log))
-
-    model_type = spec.get("model_type", "subscription")
-    scenarios = spec.get("scenarios", {})
-    if not scenarios:
-        raise ValueError("'scenarios' must contain at least one scenario (for example bear, base, bull)")
-
-    results: dict[str, Any] = {}
-    for name, cfg in scenarios.items():
-        if model_type == "subscription":
-            results[name] = run_subscription_scenario(
-                name, cfg, periods, upfront_cost, upfront_hours, hourly_rate, audit_log
-            )
-        elif model_type == "onetime":
-            results[name] = run_onetime_scenario(
-                name, cfg, periods, upfront_cost, upfront_hours, hourly_rate, audit_log
-            )
+    try:
+        if args.stdin:
+            spec = json.load(sys.stdin, parse_constant=_reject_non_rfc_constant)
+        elif args.input_file:
+            with open(args.input_file, "r", encoding="utf-8") as fh:
+                spec = json.load(fh, parse_constant=_reject_non_rfc_constant)
         else:
-            raise ValueError(f"Unsupported model_type '{model_type}'; expected 'subscription' or 'onetime'")
+            parser.error("Provide an input JSON file, --stdin, or --sample")
+
+        if not isinstance(spec, dict):
+            raise ValueError("Top-level model specification must be a JSON object")
+
+        for str_key, default_str in (("project", "Project"), ("currency", "$"), ("period_unit", "month")):
+            if str_key in spec:
+                val = spec[str_key]
+                if not isinstance(val, str) or not val.strip():
+                    raise ValueError(f"'{str_key}' must be a non-empty string, got {val!r}")
+            else:
+                spec[str_key] = default_str
+
+        raw_periods = spec.get("periods", 12)
+        if isinstance(raw_periods, bool) or not isinstance(raw_periods, int) or raw_periods <= 0:
+            raise ValueError(f"'periods' must be a positive integer, got {raw_periods!r}")
+        periods = raw_periods
+
+        audit_log: list[dict[str, str]] = []
+        upfront_cost = scalar_nonneg(unwrap_param(spec, "upfront_build_cost", 0.0, "project", audit_log), "upfront_build_cost")
+        upfront_hours = scalar_nonneg(unwrap_param(spec, "upfront_founder_hours", 0.0, "project", audit_log), "upfront_founder_hours")
+        hourly_rate = scalar_nonneg(unwrap_param(spec, "founder_hourly_rate", 0.0, "project", audit_log), "founder_hourly_rate")
+
+        model_type = spec.get("model_type", "subscription")
+        scenarios = spec.get("scenarios")
+        if not isinstance(scenarios, dict) or not scenarios:
+            raise ValueError("'scenarios' must be a non-empty JSON object (for example bear, base, bull)")
+
+        results: dict[str, Any] = {}
+        for name, cfg in scenarios.items():
+            if model_type == "subscription":
+                results[name] = run_subscription_scenario(
+                    name, cfg, periods, upfront_cost, upfront_hours, hourly_rate, audit_log
+                )
+            elif model_type == "onetime":
+                results[name] = run_onetime_scenario(
+                    name, cfg, periods, upfront_cost, upfront_hours, hourly_rate, audit_log
+                )
+            else:
+                raise ValueError(f"Unsupported model_type '{model_type}'; expected 'subscription' or 'onetime'")
+    except (OSError, json.JSONDecodeError, ValueError, TypeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     if args.format == "json":
-        print(json.dumps({"project": spec.get("project"), "results": results, "audit": audit_log}, indent=2))
+        payload = sanitize_for_json({"project": spec.get("project"), "results": results, "audit": audit_log})
+        print(json.dumps(payload, indent=2, allow_nan=False))
     else:
         print(render_markdown(spec, results, audit_log))
 

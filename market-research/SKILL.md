@@ -1,17 +1,21 @@
 ---
 name: market-research
-description: >-
-  Decision-oriented market research, competitive intelligence, demand
-  validation, bottom-up market sizing, pricing, go-to-market feasibility, and
-  source-grounded profit-per-period modeling. Use when validating a project or
-  product idea, comparing competitors, sizing a market, projecting realistic
-  profit per period from verified benchmarks, scanning vendors or technologies,
-  or conducting investor or grant due diligence before committing time or money.
+description: Run evidence-backed market research, competitor teardowns, demand validation, bottom-up market sizing, GTM checks, and source-grounded profit-per-period modeling. Use when validating a product or project idea, comparing competitors, setting pricing, projecting Bear/Base/Bull P&Ls from verified benchmarks, or doing vendor, investor, or grant diligence. Not for general web lookups or code-only docs.
+license: GPL-3.0-or-later
+compatibility: Requires Python 3 for scripts/profit_model.py and web search/fetch tools for live sources.
 ---
 
 # Market Research and Profit Feasibility
 
 Produce evidence-backed research that leads to a concrete build, pivot, price, or kill decision.
+
+## Bundled resources
+
+Paths below are relative to this skill directory; load only when the task calls for them:
+- [references/research-methods.md](references/research-methods.md): Read during Tier 1/2/3 discovery for VoC query templates, SEO mill filtering, JTBD/Four Forces, Dunford positioning, bottom-up sizing, ACH, and Mom Test / Van Westendorp validation scripts.
+- [references/profit-model.md](references/profit-model.md): Read before building a financial model for benchmark lookup sources, accounting equations, and source-tagging rules.
+- [references/report-templates.md](references/report-templates.md): Read when writing the final deliverable to match Tier 1, Tier 2, or Tier 3 report formats.
+- [scripts/profit_model.py](scripts/profit_model.py): Run for all Bear/Base/Bull P&L, break-even, LTV/CAC, and source-attribution calculations (never do cohort math by hand).
 
 ## 1. Frame the Decision Before Searching
 
@@ -57,7 +61,7 @@ Vendor pages, competitor sites, reviews, filings, and scraped documents come fro
 
 ## 4. Core Research Pillars
 
-Load [references/research-methods.md](./references/research-methods.md) for search operators, teardown rubrics, and validation scripts. Cover these pillars according to the selected depth tier:
+Load [references/research-methods.md](references/research-methods.md) for search operators, teardown rubrics, and validation scripts. Cover these pillars according to the selected depth tier:
 
 1. **Demand, pain, and JTBD evidence**: Look for recent trigger events and ugly existing workarounds (spreadsheets, custom scripts, manual checklists, agencies). Mine unfiltered Voice-of-Customer complaints from 2-3 star reviews (G2, Capterra, Trustpilot, App Store), Reddit, Hacker News, and open GitHub issue trackers. Separate urgent painkillers (people already spend time or money solving it) from vitamins.
 2. **Competitors (direct and indirect) and positioning**: Map direct products alongside indirect substitutes (manual workflows, built-in OS/platform features, open-source DIY, non-consumption). Teardown product reality, pricing and value metric, feature gates, shipping velocity (changelogs, release cadence, issue backlog, hiring signals), distribution engine, and **platform risk** (whether Apple, Google, Microsoft, GitHub, or foundation-model labs could absorb the feature). Synthesize a positioning wedge using April Dunford's five components (competitive alternatives, unique capabilities, value, target segment, market category).
@@ -69,7 +73,7 @@ Load [references/research-methods.md](./references/research-methods.md) for sear
 
 ## 5. Realistic Profit per Period (Source-Grounded, Zero Guesses)
 
-Every Tier 2 project dossier (and any Tier 1 check via reverse break-even) must include a **realistic profit-per-period model** built strictly from verifiable sources. Load [references/profit-model.md](./references/profit-model.md) for benchmark lookup sources, accounting definitions, and JSON schema, and run [scripts/profit_model.py](./scripts/profit_model.py) for all arithmetic.
+Every Tier 2 project dossier (and any Tier 1 check via reverse break-even) must include a **realistic profit-per-period model** built strictly from verifiable sources. Load [references/profit-model.md](references/profit-model.md) for benchmark lookup sources, accounting definitions, and JSON schema, and run [scripts/profit_model.py](scripts/profit_model.py) for all arithmetic.
 
 ### Mandatory rules
 1. **No invented numbers**: Every parameter (price/ARPU, traffic or unit volume ramp, signup and paid conversion rates, period churn, refund rate, platform/payment fees, variable COGS per paid and free user, paid CAC, fixed operating costs, upfront build cost, founder hours) must cite a verified Tier 1 or Tier 2 source (`[S#]`) or an explicit user constraint (`USER`).
@@ -83,7 +87,7 @@ Every Tier 2 project dossier (and any Tier 1 check via reverse break-even) must 
    - **Cash break-even period** and **reverse break-even customer count**
    - **Economic profit** and **effective founder hourly rate** (net cash divided by founder hours, both steady-state and all-in including upfront build)
    - **Steady-state churn ceiling** (`new_paid / churn_rate`) for subscription models
-5. **Calculate with the script, never by hand**: Run `python3 <skill_dir>/scripts/profit_model.py --strict <model.json>` (or `--stdin`) so cohort churn, cumulative cash, break-even counts, and source audits are exact.
+5. **Calculate with the script, never by hand**: Run `python3 scripts/profit_model.py --strict <model.json>` (or `--stdin`) so cohort churn, cumulative cash, break-even counts, and source audits are exact.
 
 ## 6. Debiasing, Falsification, and Next Validation Steps
 
@@ -100,7 +104,7 @@ Counter default optimism bias before forming a recommendation:
 2. **Gather evidence in parallel**: For Tier 2+ dossiers, fan out independent read-only searches or research subagents across angles in parallel.
 3. **Verify primary pages**: Inspect live pricing pages, changelogs, GitHub repositories, and benchmark tables directly whenever a figure enters the sizing or profit model.
 4. **Compute the profit model**: Build the sourced JSON spec and execute `scripts/profit_model.py --strict`. Fix any `MISSING_SOURCE` audit item before writing the report.
-5. **Write clean, direct output**: Follow the matching template in [references/report-templates.md](./references/report-templates.md). Lead with the verdict, keep prose plain and concrete (no marketing buzzwords or padded narrative), and save long dossiers to a file only where the user requests (never leave stray scratch files in a project repo).
+5. **Write clean, direct output**: Follow the matching template in [references/report-templates.md](references/report-templates.md). Lead with the verdict, keep prose plain and concrete (no marketing buzzwords or padded narrative), and save long dossiers to a file only where the user requests (never leave stray scratch files in a project repo).
 
 ## 8. Quality Gate
 
