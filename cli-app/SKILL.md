@@ -16,7 +16,7 @@ description: >-
 
 Reusable patterns proven on `paneo` and `itsy` for building polished, resilient Linux terminal applications (primarily Rust with `ratatui` + `crossterm`, adaptable to other compiled CLIs).
 
-Pair with `repo-standards` for READMEs, licenses (`GPL-3.0-or-later`), badges, and Conventional Commits.
+Pair with `readme-md` for READMEs, badges, and `docs/`, and `repo-standards` for licenses (`GPL-3.0-or-later`), GitHub metadata, and Conventional Commits.
 
 ## 1. XDG Paths and Zero Repo Pollution
 
