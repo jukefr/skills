@@ -1,23 +1,21 @@
 ---
 name: readme-md
-description: >-
-  Write, update, trim, and audit lean, user-friendly GitHub README.md files and
-  docs/ folders with a coherent visual identity across Kay's projects
-  (flat-square badges at the top, hero visual preview, humanized prose via the
-  humanizer skill, and progressive disclosure into docs/). Use whenever creating
-  a new README, rewriting or shortening a bloated README, adding or checking
-  badges or preview media, organizing a project's docs/ folder, or syncing
-  documentation after code or UX changes.
+description: Write, update, trim, and audit lean GitHub README.md files and docs/ folders with flat-square badges, hero previews, and humanized prose. Use when creating or shortening a README, adding or verifying badges or preview media, organizing docs/, or syncing user docs after code changes. Not for AGENTS.md, licenses, or commits (use agents-md or repo-standards).
+license: GPL-3.0-or-later
+compatibility: Requires Python 3 for scripts/audit_readme.py (optional network access for --check-badges and git for branch checks).
 ---
 
 # README.md and `docs/` Architecture
 
 Keep every `README.md` lean, scannable in under 60 seconds, and consistent across Kay's (`jukefr`) projects, moving deep references, full configurations, keybinding tables, and architecture notes into `docs/`.
 
-Load these references as needed:
-- [references/badges-and-media.md](./references/badges-and-media.md) for verified `flat-square` badge recipes, colors, icon slugs, and visual preview capture and optimization.
-- [references/docs-architecture.md](./references/docs-architecture.md) for the `README.md` vs. `docs/` split rules, Diataxis mapping, and project-type starter templates.
-- [references/research-and-voice.md](./references/research-and-voice.md) for the empirical rationale, README humanizer before/after patterns, and a lean refactor walkthrough.
+## Bundled resources
+
+Paths below are relative to this skill directory; load only when needed:
+- [references/badges-and-media.md](references/badges-and-media.md): Read when adding or checking `flat-square` badges, Simple Icons slugs, colors, or capturing/optimizing hero visual previews.
+- [references/docs-architecture.md](references/docs-architecture.md): Read when splitting a README into `docs/`, applying Diataxis boundaries, or picking a project-type starter template.
+- [references/research-and-voice.md](references/research-and-voice.md): Read when refactoring a bloated README or reviewing prose against common AI tells.
+- [scripts/audit_readme.py](scripts/audit_readme.py): Run to verify length budgets, badge style/order/HTTP SVG rendering, link and anchor integrity, `docs/` orphan reachability, stale URLs, and prose tells.
 
 Pair with `repo-standards` for licensing policy, GitHub repository metadata, and Conventional Commits, and with `agents-md` for coding-agent instructions (`AGENTS.md` and `.agents/skills/`).
 
@@ -101,7 +99,7 @@ Route every piece of documentation to the right layer instead of piling everythi
 3. Verify changed commands, badges, and links with `audit_readme.py`.
 
 ### Mode C: Trim and refactor a bloated README
-1. Run `python3 <skill_dir>/scripts/audit_readme.py <repo_path>` to flag length, missing badges, large tables, broken links, stale URLs, and prose tells.
+1. Run `python3 scripts/audit_readme.py <repo_path>` to flag length, missing badges, large tables, broken links, stale URLs, and prose tells.
 2. Move reference tables, env var lists, full config examples, directory trees, and dev/deploy runbooks into focused `docs/<topic>.md` files without losing real technical facts.
 3. Rebuild root `README.md` to the Section 1 blueprint with a clean `## Docs` index.
 4. Preserve genuine project artifacts (real screenshots, real config values, intentional author character) while deleting leaked internal notes and stale links.
@@ -109,7 +107,7 @@ Route every piece of documentation to the right layer instead of piling everythi
 
 ## 5. Mandatory Humanizer Pass and Grounding
 
-Before finishing any new or rewritten `README.md` or `docs/*.md`, read and apply the `humanizer` skill (`/home/user/.agents/skills/humanizer/SKILL.md`).
+Before finishing any new or rewritten `README.md` or `docs/*.md`, read and apply the installed `humanizer` skill (for example `~/.agents/skills/humanizer/SKILL.md`, if available) and enforce every rule below.
 
 Check every edited doc against Kay's voice (plain, direct, concrete, understated):
 - **No `not X but Y` contrasts** or clipped negative tails ("No accounts. No bloat.").
@@ -125,7 +123,7 @@ Check every edited doc against Kay's voice (plain, direct, concrete, understated
 Run the bundled auditor before committing:
 
 ```bash
-python3 <skill_dir>/scripts/audit_readme.py --check-badges --strict <repo_path>
+python3 scripts/audit_readme.py --check-badges --strict <repo_path>
 ```
 
 Confirm every item passes:

@@ -11,7 +11,7 @@ Across open-source documentation standards (Standard Readme, Make a README, Writ
 
 ## 2. Humanizing Technical READMEs
 
-Always run `/home/user/.agents/skills/humanizer/SKILL.md` on finished `README.md` and `docs/*.md` prose. The patterns below show the most frequent AI tells that sneak into technical documentation and how to fix them for Kay's voice (plain, direct, concrete, understated).
+Always apply the installed `humanizer` skill (for example `~/.agents/skills/humanizer/SKILL.md`, if available) on finished `README.md` and `docs/*.md` prose. The patterns below show the most frequent AI tells that sneak into technical documentation and how to fix them for Kay's voice (plain, direct, concrete, understated).
 
 ### Sales intros and inflated significance
 **Before:**
@@ -70,7 +70,7 @@ Always run `/home/user/.agents/skills/humanizer/SKILL.md` on finished `README.md
 ### Before: 330-line kitchen-sink `README.md` (anti-pattern)
 - Opens with an 8-bullet internal stack dump, em dashes everywhere, and links to `AGENTS.md`.
 - No `flat-square` badges and no visual preview.
-- Embeds a 35-row environment variable table, a 20-row pre-push hook table, hardcoded dev test accounts, a staging deployment checklist with internal TODOs, a 25-line ASCII directory tree, and personal local machine paths (`/home/user/...`).
+- Embeds a 35-row environment variable table, a 20-row pre-push hook table, hardcoded dev test accounts, a staging deployment checklist with internal TODOs, a 25-line ASCII directory tree, and personal local machine paths (`/home/alice/...`).
 - Separates every section with `---` horizontal rules.
 
 ### After: ~65-line `README.md` + focused `docs/`

@@ -2,6 +2,10 @@
 
 Consistent `flat-square` badges and grounded hero visuals give every repository under `jukefr` an immediately recognizable top block without visual clutter.
 
+## Contents
+- [1. Badge Row Order and Rules](#1-badge-row-order-and-rules)
+- [2. Visual Previews](#2-visual-previews)
+
 ## 1. Badge Row Order and Rules
 
 Place **3 to 5 badges** on consecutive lines directly below the one-line summary (no blank lines between them so GitHub wraps them into one single row):

@@ -2,6 +2,11 @@
 
 Use `README.md` as the fast front door and `docs/` as the structured manual. Every visitor should know what the project does and how to run it within 60 seconds, then click into `docs/` only for what they need next.
 
+## Contents
+- [1. Progressive Disclosure Layout](#1-progressive-disclosure-layout)
+- [2. Detailed Placement Matrix](#2-detailed-placement-matrix)
+- [3. Lean Starter Templates](#3-lean-starter-templates)
+
 ## 1. Progressive Disclosure Layout
 
 ### Small and medium projects (2 to 8 doc pages, default)
@@ -69,7 +74,7 @@ Adapt every command, badge, and link to real files in the repository.
 
 ### Template A: CLI / TUI / Desktop App (~65 lines, `paneo` / `itsy` pattern)
 
-```markdown
+````markdown
 # <project>
 
 <One or two concrete sentences saying what <project> does and who or what it is for.>
@@ -127,11 +132,11 @@ Inside `<project>`, press `<shortcut>` for all commands and `<shortcut>` for set
 ## License
 
 Licensed under the GNU General Public License v3.0 or later (`GPL-3.0-or-later`). See [LICENSE](./LICENSE).
-```
+````
 
 ### Template B: Web App or Backend Service (~55 lines)
 
-```markdown
+````markdown
 # <project>
 
 <One concrete sentence stating what the web app or API does and what stack it uses.>
@@ -172,11 +177,11 @@ Open `http://localhost:<port>`.
 ## License
 
 Licensed under the GNU Affero General Public License v3.0 or later (`AGPL-3.0-or-later`). See [LICENSE](./LICENSE).
-```
+````
 
 ### Template C: Small Script, Mod, Config Kit, or Utility (~30 to 45 lines, no `docs/`)
 
-```markdown
+````markdown
 # <project>
 
 <One concrete sentence stating what it does and what platform or game it targets.>
@@ -207,4 +212,4 @@ cd <repo>
 ## License
 
 GPL-3.0-or-later. See [LICENSE](./LICENSE).
-```
+````

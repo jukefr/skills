@@ -17,9 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Iterable
 
 STALE_URL_RE = re.compile(
     r"https?://(?:code\.juke\.fr|code\.eutychia\.org|codeberg\.org/juke|[A-Za-z0-9.-]+\.paas\.juke\.fr)\b",
@@ -191,6 +190,23 @@ def detect_default_branch(root: Path) -> str | None:
     return branch or None
 
 
+def _match_fence_open(line: str) -> tuple[str, int, str] | None:
+    """Match CommonMark opening fence (<=3 leading spaces; backtick info strings cannot contain backticks)."""
+    m = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
+    if not m:
+        return None
+    marker, info = m.group(1), m.group(2)
+    if marker[0] == "`" and "`" in info:
+        return None
+    lang_m = re.match(r"^\s*([A-Za-z0-9_+-]*)", info)
+    lang = lang_m.group(1).lower() if lang_m else ""
+    return marker[0], len(marker), lang
+
+
+def _match_fence_close(line: str, fence_char: str, fence_len: int) -> bool:
+    return bool(re.match(rf"^ {{0,3}}{re.escape(fence_char)}{{{fence_len},}}[ \t]*$", line))
+
+
 def split_code_fences(lines: list[str]) -> list[tuple[int, str, bool, str]]:
     """Return (1-based line_no, text, in_fence, fence_lang) for each line."""
     result: list[tuple[int, str, bool, str]] = []
@@ -199,20 +215,17 @@ def split_code_fences(lines: list[str]) -> list[tuple[int, str, bool, str]]:
     fence_len = 0
     fence_lang = ""
     for idx, line in enumerate(lines, start=1):
-        stripped = line.lstrip()
         if not in_fence:
-            m = re.match(r"^(`{3,}|~{3,})\s*([A-Za-z0-9_+-]*)", stripped)
-            if m:
+            opened = _match_fence_open(line)
+            if opened is not None:
                 in_fence = True
-                fence_char = m.group(1)[0]
-                fence_len = len(m.group(1))
-                fence_lang = m.group(2).lower()
+                fence_char, fence_len, fence_lang = opened
                 result.append((idx, line, True, fence_lang))
                 continue
             result.append((idx, line, False, ""))
         else:
             result.append((idx, line, True, fence_lang))
-            if re.match(rf"^{re.escape(fence_char)}{{{fence_len},}}\s*$", stripped):
+            if _match_fence_close(line, fence_char, fence_len):
                 in_fence = False
                 fence_char = ""
                 fence_len = 0
@@ -222,10 +235,16 @@ def split_code_fences(lines: list[str]) -> list[tuple[int, str, bool, str]]:
 
 def github_heading_slug(text: str) -> str:
     """Approximate GitHub Markdown heading anchor slug."""
-    cleaned = re.sub(r"`([^`]*)`", r"\1", text)
-    cleaned = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", cleaned)
-    cleaned = re.sub(r"<[^>]+>", "", cleaned)
-    cleaned = cleaned.strip().lower()
+    parts = re.split(r"(`[^`]*`)", text)
+    cleaned_parts: list[str] = []
+    for part in parts:
+        if part.startswith("`") and part.endswith("`"):
+            cleaned_parts.append(part[1:-1])
+        else:
+            part = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", part)
+            part = re.sub(r"<[^>]+>", "", part)
+            cleaned_parts.append(part)
+    cleaned = "".join(cleaned_parts).strip().lower()
     out = []
     for ch in cleaned:
         if ch.isalnum() or ch in (" ", "-", "_"):
@@ -484,7 +503,6 @@ def audit_prose_and_links(
     root: Path,
     slug_cache: dict[Path, set[str]],
     findings: list[Finding],
-    is_root_readme: bool = False,
 ) -> list[Path]:
     """Audit links, images, and prose hygiene in one Markdown file. Returns linked local .md paths."""
     rel = rel_posix(file_path, root)
@@ -512,17 +530,15 @@ def audit_prose_and_links(
                 findings.append(Finding("ERROR", "SECRET_DETECTED", rel, f"Possible {label} found.", ln_no))
 
         # Check stale forge URLs everywhere.
-        stale = STALE_URL_RE.search(line)
-        if stale:
+        for stale in STALE_URL_RE.finditer(line):
             findings.append(
                 Finding("ERROR", "STALE_URL", rel, f"Stale forge/PaaS URL found: {stale.group(0)}", ln_no)
             )
 
         # Check personal absolute paths (skip obvious examples like /home/alice or /Users/bob).
-        pm = PERSONAL_PATH_RE.search(line)
-        if pm:
+        for pm in PERSONAL_PATH_RE.finditer(line):
             p_val = pm.group(1)
-            if not re.match(r"^/(?:home|Users)/(?:alice|bob|example|user_name|<[^>]+>)/", p_val):
+            if not re.match(r"^/(?:home|Users)/(?:alice|bob|you|example|username|user_name|<[^>]+>)/", p_val):
                 findings.append(
                     Finding("ERROR", "PERSONAL_PATH", rel, f"Personal local path leaked: {p_val}", ln_no)
                 )
@@ -794,13 +810,33 @@ def check_readme_bloat(parsed: list[tuple[int, str, bool, str]], rel: str, total
         fence_start = 0
         tree_lines = 0
         in_block = False
+        fence_char = ""
+        fence_len = 0
         for ln_no, line, in_fence, _ in parsed:
             if in_fence and not in_block:
+                opened = _match_fence_open(line)
                 in_block = True
                 fence_start = ln_no
                 tree_lines = 0
+                fence_char = opened[0] if opened else "`"
+                fence_len = opened[1] if opened else 3
             elif in_fence and in_block:
-                if "├──" in line or "└──" in line or "│" in line:
+                if _match_fence_close(line, fence_char, fence_len):
+                    if tree_lines >= 6:
+                        findings.append(
+                            Finding(
+                                "WARN",
+                                "TREE_IN_README",
+                                rel,
+                                f"ASCII directory tree ({tree_lines} branches) inside README; move architecture layout to docs/architecture.md.",
+                                fence_start,
+                            )
+                        )
+                    in_block = False
+                    tree_lines = 0
+                    fence_char = ""
+                    fence_len = 0
+                elif "├──" in line or "└──" in line or "│" in line:
                     tree_lines += 1
             elif not in_fence and in_block:
                 if tree_lines >= 6:
@@ -814,6 +850,17 @@ def check_readme_bloat(parsed: list[tuple[int, str, bool, str]], rel: str, total
                         )
                     )
                 in_block = False
+                tree_lines = 0
+        if in_block and tree_lines >= 6:
+            findings.append(
+                Finding(
+                    "WARN",
+                    "TREE_IN_README",
+                    rel,
+                    f"ASCII directory tree ({tree_lines} branches) inside README; move architecture layout to docs/architecture.md.",
+                    fence_start,
+                )
+            )
 
     # Deep-dive H2 sections longer than 15 lines
     sections: list[tuple[int, str, int]] = []
@@ -1071,14 +1118,14 @@ def audit_repo(
 
     # 7. Links, prose hygiene, and docs/ reachability
     slug_cache: dict[Path, set[str]] = {}
-    root_links = audit_prose_and_links(readme, root, slug_cache, findings, is_root_readme=True)
+    root_links = audit_prose_and_links(readme, root, slug_cache, findings)
 
     docs_files = find_docs_files(root) if scan_docs else []
     docs_set = {p.resolve() for p in docs_files}
     doc_graph: dict[Path, list[Path]] = {readme.resolve(): root_links}
 
     for doc in docs_files:
-        doc_graph[doc.resolve()] = audit_prose_and_links(doc, root, slug_cache, findings, is_root_readme=False)
+        doc_graph[doc.resolve()] = audit_prose_and_links(doc, root, slug_cache, findings)
 
     # BFS reachability from README.md to find orphan docs/*.md files
     reachable: set[Path] = set()
@@ -1117,7 +1164,17 @@ def audit_repo(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Audit README.md and docs/ for lean structure, flat-square badges, link integrity, and prose tells."
+        description="Audit README.md and docs/ for lean structure, flat-square badges, link integrity, and prose tells.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Exit codes:\n"
+            "  0  Clean (no errors; warnings allowed unless --strict)\n"
+            "  1  Audit errors found (or warnings found with --strict)\n"
+            "  2  Invalid CLI usage or target path is not a directory\n\n"
+            "Examples:\n"
+            "  python3 scripts/audit_readme.py .\n"
+            "  python3 scripts/audit_readme.py --check-badges --strict --json /path/to/repo"
+        ),
     )
     parser.add_argument("repo_path", nargs="?", default=".", help="Path to the repository root (default: .)")
     parser.add_argument("--max-lines", type=int, default=120, help="Soft README line ceiling for WARN (default: 120)")
@@ -1135,7 +1192,10 @@ def main(argv: list[str] | None = None) -> int:
 
     root = Path(args.repo_path)
     if not root.exists():
-        print(f"Path does not exist: {root}", file=sys.stderr)
+        print(f"Error: path does not exist: {root}", file=sys.stderr)
+        return 2
+    if not root.is_dir():
+        print(f"Error: not a directory: {root}", file=sys.stderr)
         return 2
 
     summary, findings = audit_repo(
@@ -1157,7 +1217,7 @@ def main(argv: list[str] | None = None) -> int:
             "counts": {"error": len(errors), "warn": len(warns), "info": len(infos)},
             "findings": [asdict(f) for f in findings],
         }
-        print(json.dumps(payload, indent=2))
+        print(json.dumps(payload, indent=2, allow_nan=False))
     else:
         if summary:
             print(
