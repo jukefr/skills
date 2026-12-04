@@ -1,15 +1,8 @@
 ---
 name: cli-app
-description: >-
-  Architecture and polish playbook for building Linux CLI and fullscreen TUI
-  applications in Rust (Ratatui/crossterm), capturing proven patterns from
-  paneo and itsy: first-launch setup wizard, interactive config panel with
-  WCAG contrast tests, Kitty keyboard protocol and stderr hygiene, GitHub
-  release auto-updater with confirmation popup and compact changelog, live
-  hot-reload on upgrade, session bug-report recorder with GitHub issue
-  templates, automated GitHub Releases, and SHA-256 verified install.sh. Use
-  whenever scaffolding, upgrading, or polishing a terminal app, TUI, or CLI
-  tool.
+description: Build, upgrade, and polish Linux CLI and fullscreen TUI apps in Rust (Ratatui and crossterm). Use when scaffolding terminal apps or adding setup wizards, config panels, WCAG theme contrast tests, Kitty keybindings, GitHub auto-updaters, live hot-reload, session bug recorders, static musl releases, or SHA-256 install.sh. Not for web or GUI apps.
+license: GPL-3.0-or-later
+compatibility: Targets Linux CLI and TUI applications in Rust (Cargo; optional Podman for local static musl builds).
 ---
 
 # CLI and TUI App Engineering Standards
@@ -17,6 +10,13 @@ description: >-
 Reusable patterns proven on `paneo` and `itsy` for building polished, resilient Linux terminal applications (primarily Rust with `ratatui` + `crossterm`, adaptable to other compiled CLIs).
 
 Pair with `readme-md` for READMEs, badges, and `docs/`, and `repo-standards` for licenses (`GPL-3.0-or-later`), GitHub metadata, and Conventional Commits.
+
+## Bundled assets
+
+Paths below are relative to this skill directory; read only when scaffolding that component:
+- [assets/bug_report.yml](assets/bug_report.yml): Starter `.github/ISSUE_TEMPLATE/bug_report.yml` wired for `<app> record`.
+- [assets/release-workflow.yml](assets/release-workflow.yml): Tag-triggered GitHub Actions workflow building static musl tarballs + `SHA256SUMS.txt`.
+- [assets/install.sh](assets/install.sh): POSIX `sh` one-line installer with fail-closed SHA-256 verification and atomic binary swap.
 
 ## 1. XDG Paths and Zero Repo Pollution
 
@@ -119,7 +119,7 @@ Make bug reports immediately actionable instead of guessing from partial screens
   - Timestamped events (`t_ms`): `SessionStart`, `Resize`, `Key`, `Paste`, `Action`, domain events (for example `LlmTurn`, `ToolCall`, `PaneEvent`), `FrameSnapshot` (deduplicated/on-change plain-text buffer dump), and `Note`.
   - Respect `--no-content`: omit frame text, pasted text, and payload previews while keeping keys, dimensions, timings, and metadata.
 - **GitHub Issue Templates**:
-  - Add `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, and `config.yml` instructing reporters to capture a recording with `<app> record` and attach the JSON file or `inspect` summary. See [references/bug_report.yml](./references/bug_report.yml).
+  - Add `.github/ISSUE_TEMPLATE/bug_report.yml`, `feature_request.yml`, and `config.yml` instructing reporters to capture a recording with `<app> record` and attach the JSON file or `inspect` summary. See [assets/bug_report.yml](assets/bug_report.yml).
 
 ## 9. Shell Completions (Optional)
 
@@ -147,21 +147,21 @@ Ship portable static Linux binaries so users on any distro install in one comman
    - Archive naming: `<app>-v<version>-<target>.tar.gz` containing `<app>` (chmod `0755`).
    - Checksum file: `SHA256SUMS.txt` generated with `sha256sum <tarball> > SHA256SUMS.txt`.
 3. **Automated GitHub Actions workflow**:
-   - Trigger on `v*` tag push (never on every commit to `main`), run tests + clippy, build static musl release archives, generate `SHA256SUMS.txt`, and publish the GitHub Release via `gh release create` or `softprops/action-gh-release`.
-   - Ready-to-adapt template: [references/release-workflow.yml](./references/release-workflow.yml).
+   - Trigger on `v*` tag push (never on every commit to `main`), run tests + clippy, build static musl binaries inside `rust:alpine` via `docker run` on `ubuntu-latest` (so `actions/checkout@v4` runs natively with full `git`), verify static ELF linking via `readelf` (no `PT_INTERP` or `DT_NEEDED`), generate `SHA256SUMS.txt`, and publish via `gh release create --repo` (automatically marking prerelease tags containing `-` with `--prerelease`).
+   - Ready-to-adapt template: [assets/release-workflow.yml](assets/release-workflow.yml).
 4. **Installer script (`install.sh`)**:
-   - Portable POSIX `sh` (`#!/usr/bin/env sh`, `set -eu`), zero non-standard dependencies beyond `curl`, `tar`, and optional `sha256sum`.
-   - Detects OS/arch, prefers `musl` with `gnu` fallback, fetches latest matching tarball from GitHub Releases API, verifies `SHA256SUMS.txt`, extracts in `mktemp -d` with `trap` cleanup, installs to `~/.local/bin/<app>` (overridable via `<APP>_INSTALL_DIR`) via atomic `mv -f`, prints installed `--version`, and warns if `INSTALL_DIR` is not on `PATH`.
-   - Ready-to-adapt template: [references/install.sh](./references/install.sh).
+   - Portable POSIX `sh` (`#!/usr/bin/env sh`, `set -eu`), requiring only `curl`, `tar`, `awk`, and `sha256sum` (or `shasum`).
+   - Detects OS/arch, prefers `musl` with `gnu` fallback, checks `/releases/latest` before falling back to `/releases` (for pre-1.0 repos), fails closed on `SHA256SUMS.txt` download or digest verification, extracts in `mktemp -d` with `trap` cleanup, installs to `~/.local/bin/<app>` (overridable via `APP_INSTALL_DIR` / `<APP>_INSTALL_DIR`) via atomic `mv -f`, prints installed `--version`, and warns if `INSTALL_DIR` is not on `PATH`.
+   - Ready-to-adapt template: [assets/install.sh](assets/install.sh).
 
 ## 11. Verification Checklist
 
 Before tagging a release:
 
-1. `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` pass cleanly.
-2. Contrast unit test passes WCAG AA (`>= 4.5:1`) for all themes, including `adaptive`.
-3. Update modal layout test passes on `80x24` with long markdown release notes (buttons remain visible).
-4. Verify `Ctrl+,` (plus `Alt+,` and `F2`), clean terminal restoration on exit/Ctrl+C, and zero stderr bleed-through in fullscreen mode.
-5. Verify `<app> record --help`, `<app> record list`, and `<app> record inspect` on a real recording (confirming secrets are redacted and file permissions are `0600`).
-6. Verify the packaged static binary (`ldd` reports not a dynamic executable, `--version` matches tag, `sha256sum -c SHA256SUMS.txt` passes).
-7. After publishing the GitHub Release, wait ~10 seconds for GitHub API cache propagation, then test `<app> --update` (or `sh ./install.sh`) end-to-end against the live release.
+- [ ] `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings` pass cleanly.
+- [ ] Contrast unit test passes WCAG AA (`>= 4.5:1`) for all themes, including `adaptive`.
+- [ ] Update modal layout test passes on `80x24` with long markdown release notes (buttons remain visible).
+- [ ] `Ctrl+,` (plus `Alt+,` and `F2`), clean terminal restoration on exit/Ctrl+C, and zero stderr bleed-through in fullscreen mode are verified.
+- [ ] `<app> record --help`, `<app> record list`, and `<app> record inspect` pass on a real recording (confirming secrets are redacted and file permissions are `0600`).
+- [ ] Packaged static binary passes `readelf` checks (ELF executable with no `PT_INTERP` or `DT_NEEDED`), `--version` matches tag, and `sha256sum -c SHA256SUMS.txt` passes.
+- [ ] After publishing the GitHub Release, wait ~10 seconds for GitHub API cache propagation, then test `<app> --update` (or `sh ./install.sh`) end-to-end against the live release.
